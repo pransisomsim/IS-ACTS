@@ -66,7 +66,10 @@ class TelegramNews:
         self.__waiting_for = set()
         self.__user_keywords = {}
         self.__auto_users = set()
+        self.__blocked_topics = set()
         self.__default_keyword = "Breaking News"
+
+        self.__delay = 10
 
         self.set_handlers()
         threading.Thread(target=self.__background_news_loop, daemon=True).start()
@@ -74,7 +77,6 @@ class TelegramNews:
     def __continue_loop(self):
         keyboard = InlineKeyboardMarkup()
         keyboard.row(
-            InlineKeyboardButton("✅ YES", callback_data="_yes"),
             InlineKeyboardButton("❌ NO", callback_data="_no")
         )
         return keyboard
@@ -84,7 +86,7 @@ class TelegramNews:
             keyboard = InlineKeyboardMarkup()
             keyboard.row(
                 InlineKeyboardButton("✅ Auto News", callback_data="_auto"),
-                InlineKeyboardButton("🛎️ Notify me about", callback_data="_about")
+                InlineKeyboardButton("🛎️ Notify me about", callback_data="_about"),
             )
             keyboard.row(
                 InlineKeyboardButton("❓ How to use", callback_data="howtouse")
@@ -92,12 +94,20 @@ class TelegramNews:
             return keyboard
 
         def how_to_use():
-            return "✏️ Send your new keyword using:\n`/news your_topic`"
+            return (
+        "🧠 *How to Use This Bot:*\n\n"
+        "1. Just *type any word or topic* (e.g., `storm`, `earthquake`, `covid`).\n"
+        "2. The bot will automatically track that topic and send news from news.google.com when available.\n"
+        "3. If you send a new topic, it will *replace* the previous one.\n\n"
+        "_There are no special commands—just type your topic and let the bot do the rest!_"
+    )
 
         @self.__bot.message_handler(commands=['start', 'help'])
         def start(message):
+            chat_id = message.chat.id
+            self.__blocked_topics.discard(chat_id)
             self.__bot.send_message(
-                message.chat.id,
+                chat_id,
                 "👋 Welcome! I'm a news bot.\nChoose an option:",
                 parse_mode="Markdown",
                 reply_markup=start_keyboard()
@@ -110,13 +120,31 @@ class TelegramNews:
 
             if data == "howtouse":
                 self.__bot.send_message(chat_id, how_to_use(), parse_mode="Markdown", reply_markup=start_keyboard())
+
             elif data == "_about":
                 self.__waiting_for.add(chat_id)
                 self.__bot.send_message(chat_id, "✏️ What topic do you want to be notified about?")
             elif data == "_auto":
                 self.__auto_users.add(chat_id)
-                self.__bot.send_message(chat_id, f"✅ You are now subscribed to: *{self.__default_keyword}*", parse_mode="Markdown")
+                self.__bot.send_message(chat_id, f"✅ You will be automatically received notification from: *{self.__default_keyword}*", parse_mode="Markdown")
 
+            elif data == "_no":
+                self.__blocked_topics.add(chat_id)
+                self.__user_keywords.pop(chat_id, None)
+                self.__auto_users.discard(chat_id)
+                self.__waiting_for.discard(chat_id)
+                self.__fetcher._NewsFetcher__last_sent_titles.pop(chat_id, None)
+                self.__bot.send_message(chat_id, "❌ You will no longer receive notifications.")
+
+            elif data.startswith("_stop_"):
+                topic = data.replace("_stop_", "")
+                if chat_id in self.__user_keywords and topic in self.__user_keywords[chat_id]:
+                    self.__user_keywords[chat_id].remove(topic)
+                    self.__bot.send_message(chat_id, f"❌ You will no longer receive notifications for: *{topic}*", parse_mode="Markdown")
+                    if not self.__user_keywords[chat_id]:
+                        self.__user_keywords.pop(chat_id)
+                else:
+                    self.__bot.send_message(chat_id, "Topic not found or already removed.")
             self.__bot.answer_callback_query(call.id)
 
         @self.__bot.message_handler(func=lambda message: message.chat.id in self.__waiting_for)
@@ -124,8 +152,14 @@ class TelegramNews:
             keyword = message.text.strip()
             chat_id = message.chat.id
 
+            if chat_id in self.__blocked_topics:
+                self.__bot.send_message(chat_id, "❌ Notifications are stopped. Use /start to resume.")
+                return
+
             if keyword:
-                self.__user_keywords[chat_id] = keyword
+                if chat_id not in self.__user_keywords:
+                    self.__user_keywords[chat_id] = set()
+                self.__user_keywords[chat_id].add(keyword)
                 self.__waiting_for.discard(chat_id)
                 self.__bot.send_message(
                     chat_id,
@@ -135,9 +169,26 @@ class TelegramNews:
             else:
                 self.__bot.send_message(chat_id, "❌ Please enter a valid topic.")
 
+        @self.__bot.message_handler(commands=['stop'])
+        def stop_notifications(message):
+            chat_id = message.chat.id
+            self.__blocked_topics.add(chat_id)
+            self.__user_keywords.pop(chat_id, None)
+            self.__auto_users.discard(chat_id)
+            self.__waiting_for.discard(chat_id)
+            self.__fetcher._NewsFetcher__last_sent_titles.pop(chat_id, None)
+            self.__bot.send_message(chat_id, "🛑 Notifications have been stopped. Use /start to resume.")
+
     def __send_articles(self, chat_id, keyword):
+        if chat_id in self.__blocked_topics:
+            return
+
         articles = self.__fetcher.fetch_latest_news(chat_id, keyword)
+
         for title, link, published, thumbnail in articles:
+            if chat_id in self.__blocked_topics:
+                return
+
             try:
                 caption = (
                     f"📰 *{self.__fetcher.escape_markdown(keyword.upper())}* \\({self.__fetcher.escape_markdown(published)}\\)\n"
@@ -146,25 +197,32 @@ class TelegramNews:
 
                 if thumbnail:
                     self.__bot.send_photo(chat_id, thumbnail, caption=caption, parse_mode="MarkdownV2")
-                    self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
                 else:
                     self.__bot.send_message(chat_id, caption, parse_mode="MarkdownV2")
-                    self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
 
-                time.sleep(3)
+                self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
+
             except Exception as e:
                 print(f"⚠️ Error sending to {chat_id}: {e}")
 
+
     def __background_news_loop(self):
         while True:
-            for chat_id, keyword in self.__user_keywords.items():
-                self.__send_articles(chat_id, keyword)
+            for chat_id, topics in list(self.__user_keywords.items()):
+                if chat_id in self.__blocked_topics:
+                    continue
+                for topic in topics:
+                    self.__send_articles(chat_id, topic)
+                    time.sleep(self.__delay)
 
-            for chat_id in self.__auto_users:
+            for chat_id in list(self.__auto_users):
+                if chat_id in self.__blocked_topics:
+                    continue
                 if chat_id not in self.__user_keywords:
                     self.__send_articles(chat_id, self.__default_keyword)
+                    time.sleep(self.__delay)
 
-            time.sleep(1)
+            time.sleep(10)
 
     def run(self):
         self.__bot.polling()
