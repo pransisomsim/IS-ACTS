@@ -69,17 +69,11 @@ class TelegramNews:
         self.__blocked_topics = set()
         self.__default_keyword = "Breaking News"
 
+        self.__user_delays = {}
         self.__delay = 10
 
         self.set_handlers()
         threading.Thread(target=self.__background_news_loop, daemon=True).start()
-
-    def __continue_loop(self):
-        keyboard = InlineKeyboardMarkup()
-        keyboard.row(
-            InlineKeyboardButton("❌ NO", callback_data="_no")
-        )
-        return keyboard
 
     def set_handlers(self):
         def start_keyboard():
@@ -96,9 +90,11 @@ class TelegramNews:
         def how_to_use():
             return (
         "🧠 *How to Use This Bot:*\n\n"
-        "1. Just *type any word or topic* (e.g., `storm`, `earthquake`, `covid`).\n"
-        "2. The bot will automatically track that topic and send news from news.google.com when available.\n"
-        "3. If you send a new topic, it will *replace* the previous one.\n\n"
+        "1. Just _/start_ then choose what topic to notify.\n"
+        "2. If you send a new topic, it will *replace* the previous one.\n"
+        "3. _/delay <seconds>_ for notification delay.\n"
+        "4. _/stop_ to stop the notification.\n"
+        "5. The bot will automatically track that topic and send news from news.google.com when available.\n\n"
         "_There are no special commands—just type your topic and let the bot do the rest!_"
     )
 
@@ -179,6 +175,20 @@ class TelegramNews:
             self.__fetcher._NewsFetcher__last_sent_titles.pop(chat_id, None)
             self.__bot.send_message(chat_id, "🛑 Notifications have been stopped. Use /start to resume.")
 
+        @self.__bot.message_handler(commands=['delay'])
+        def set_delay(message):
+            chat_id = message.chat.id
+            try:
+                parts = message.text.split()
+                if len(parts) == 2 and parts[1].isdigit():
+                    delay = int(parts[1])
+                    self.__user_delays[chat_id] = max(1, delay)
+                    self.__bot.send_message(chat_id, f"⏱️ Notification delay set to {delay} seconds.")
+                else:
+                    self.__bot.send_message(chat_id, "Usage: /delay <seconds>")
+            except Exception as e:
+                self.__bot.send_message(chat_id, "Error setting delay.")
+
     def __send_articles(self, chat_id, keyword):
         if chat_id in self.__blocked_topics:
             return
@@ -200,7 +210,7 @@ class TelegramNews:
                 else:
                     self.__bot.send_message(chat_id, caption, parse_mode="MarkdownV2")
 
-                self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
+                time.sleep(self.__user_delays.get(chat_id, self.__delay))
 
             except Exception as e:
                 print(f"⚠️ Error sending to {chat_id}: {e}")
@@ -213,14 +223,13 @@ class TelegramNews:
                     continue
                 for topic in topics:
                     self.__send_articles(chat_id, topic)
-                    time.sleep(self.__delay)
 
             for chat_id in list(self.__auto_users):
                 if chat_id in self.__blocked_topics:
                     continue
                 if chat_id not in self.__user_keywords:
                     self.__send_articles(chat_id, self.__default_keyword)
-                    time.sleep(self.__delay)
+
 
             time.sleep(10)
 
