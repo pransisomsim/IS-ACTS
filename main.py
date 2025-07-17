@@ -4,9 +4,9 @@ import threading
 import feedparser
 import urllib.parse
 import telebot
-from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
+from datetime import datetime, timezone, timedelta
 
 class NewsFetcher:
     def __init__(self):
@@ -33,13 +33,30 @@ class NewsFetcher:
             link = entry.link
             published_raw = entry.get("published_parsed")
 
-            published = time.strftime("%b %d, %Y %I:%M %p", published_raw) if published_raw else "No date"
+            if published_raw:
+                utc_dt = datetime.fromtimestamp(time.mktime(published_raw), tz=timezone.utc)
+                pht_dt = utc_dt.astimezone(timezone(timedelta(hours=8)))
+                published = pht_dt.strftime("%b %d, %Y %I:%M %p") + " PHT"
+            else:
+                published = "No date"
+
+            thumbnail = None
+            if "media_thumbnail" in entry:
+                thumbnail = entry.media_thumbnail[0]['url']
+            elif "media_content" in entry:
+                thumbnail = entry.media_content[0]['url']
+            else:
+                for l in entry.get("links", []):
+                    if "image" in l.get("type", ""):
+                        thumbnail = l.get("href")
+                        break
 
             if title not in self.__last_sent_titles[chat_id]:
-                new_articles.append((title, link, published))
+                new_articles.append((title, link, published, thumbnail))
                 self.__last_sent_titles[chat_id].add(title)
 
         return new_articles
+
 
 class TelegramNews:
     def __init__(self):
@@ -48,15 +65,30 @@ class TelegramNews:
         self.__fetcher = NewsFetcher()
         self.__waiting_for = set()
         self.__user_keywords = {}
-        self.set_handlers()
+        self.__auto_users = set()
+        self.__default_keyword = "Breaking News"
 
+        self.set_handlers()
         threading.Thread(target=self.__background_news_loop, daemon=True).start()
+
+    def __continue_loop(self):
+        keyboard = InlineKeyboardMarkup()
+        keyboard.row(
+            InlineKeyboardButton("✅ YES", callback_data="_yes"),
+            InlineKeyboardButton("❌ NO", callback_data="_no")
+        )
+        return keyboard
 
     def set_handlers(self):
         def start_keyboard():
             keyboard = InlineKeyboardMarkup()
-            keyboard.row(InlineKeyboardButton("❗ Notify me about", callback_data="_about"))
-            keyboard.row(InlineKeyboardButton("❓ How to use", callback_data="howtouse"))
+            keyboard.row(
+                InlineKeyboardButton("✅ Auto News", callback_data="_auto"),
+                InlineKeyboardButton("🛎️ Notify me about", callback_data="_about")
+            )
+            keyboard.row(
+                InlineKeyboardButton("❓ How to use", callback_data="howtouse")
+            )
             return keyboard
 
         def how_to_use():
@@ -81,6 +113,10 @@ class TelegramNews:
             elif data == "_about":
                 self.__waiting_for.add(chat_id)
                 self.__bot.send_message(chat_id, "✏️ What topic do you want to be notified about?")
+            elif data == "_auto":
+                self.__auto_users.add(chat_id)
+                self.__bot.send_message(chat_id, f"✅ You are now subscribed to: *{self.__default_keyword}*", parse_mode="Markdown")
+
             self.__bot.answer_callback_query(call.id)
 
         @self.__bot.message_handler(func=lambda message: message.chat.id in self.__waiting_for)
@@ -99,28 +135,40 @@ class TelegramNews:
             else:
                 self.__bot.send_message(chat_id, "❌ Please enter a valid topic.")
 
+    def __send_articles(self, chat_id, keyword):
+        articles = self.__fetcher.fetch_latest_news(chat_id, keyword)
+        for title, link, published, thumbnail in articles:
+            try:
+                caption = (
+                    f"📰 *{self.__fetcher.escape_markdown(keyword.upper())}* \\({self.__fetcher.escape_markdown(published)}\\)\n"
+                    f"• [{self.__fetcher.escape_markdown(title)}]({self.__fetcher.escape_markdown(link)})"
+                )
+
+                if thumbnail:
+                    self.__bot.send_photo(chat_id, thumbnail, caption=caption, parse_mode="MarkdownV2")
+                    self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
+                else:
+                    self.__bot.send_message(chat_id, caption, parse_mode="MarkdownV2")
+                    self.__bot.send_message(chat_id, "Would you like to continue notify?", parse_mode="MarkdownV2", reply_markup=self.__continue_loop())
+
+                time.sleep(3)
+            except Exception as e:
+                print(f"⚠️ Error sending to {chat_id}: {e}")
+
     def __background_news_loop(self):
         while True:
             for chat_id, keyword in self.__user_keywords.items():
-                articles = self.__fetcher.fetch_latest_news(chat_id, keyword)
-                for title, link, published in articles:
-                    try:
-                        display_title = title.split(" - ")[0]
+                self.__send_articles(chat_id, keyword)
 
-                        msg = (
-                            f"📰 *{self.__fetcher.escape_markdown(keyword.upper())}* \\({self.__fetcher.escape_markdown(published)}\\)\n"
-                            f"• [{self.__fetcher.escape_markdown(display_title)}]({self.__fetcher.escape_markdown(link)})\n"
-                        )
-
-                        self.__bot.send_message(chat_id, msg, parse_mode="MarkdownV2")
-                        time.sleep(10)
-                    except Exception as e:
-                        print(f"⚠️ Error sending to {chat_id}: {e}")                
+            for chat_id in self.__auto_users:
+                if chat_id not in self.__user_keywords:
+                    self.__send_articles(chat_id, self.__default_keyword)
 
             time.sleep(1)
 
     def run(self):
         self.__bot.polling()
+
 
 if __name__ == "__main__":
     TelegramNews().run()
