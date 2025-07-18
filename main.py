@@ -124,23 +124,6 @@ class TelegramNews:
                 self.__auto_users.add(chat_id)
                 self.__bot.send_message(chat_id, f"✅ You will be automatically received notification from: *{self.__default_keyword}*", parse_mode="Markdown")
 
-            elif data == "_no":
-                self.__blocked_topics.add(chat_id)
-                self.__user_keywords.pop(chat_id, None)
-                self.__auto_users.discard(chat_id)
-                self.__waiting_for.discard(chat_id)
-                self.__fetcher._NewsFetcher__last_sent_titles.pop(chat_id, None)
-                self.__bot.send_message(chat_id, "❌ You will no longer receive notifications.")
-
-            elif data.startswith("_stop_"):
-                topic = data.replace("_stop_", "")
-                if chat_id in self.__user_keywords and topic in self.__user_keywords[chat_id]:
-                    self.__user_keywords[chat_id].remove(topic)
-                    self.__bot.send_message(chat_id, f"❌ You will no longer receive notifications for: *{topic}*", parse_mode="Markdown")
-                    if not self.__user_keywords[chat_id]:
-                        self.__user_keywords.pop(chat_id)
-                else:
-                    self.__bot.send_message(chat_id, "Topic not found or already removed.")
             self.__bot.answer_callback_query(call.id)
 
         @self.__bot.message_handler(func=lambda message: message.chat.id in self.__waiting_for)
@@ -172,8 +155,15 @@ class TelegramNews:
             self.__user_keywords.pop(chat_id, None)
             self.__auto_users.discard(chat_id)
             self.__waiting_for.discard(chat_id)
+            self.__user_delays.pop(chat_id, None)
+
             self.__fetcher._NewsFetcher__last_sent_titles.pop(chat_id, None)
-            self.__bot.send_message(chat_id, "🛑 Notifications have been stopped. Use /start to resume.")
+            self.__bot.send_message(
+                    chat_id,
+                    "🛑 Notifications have been stopped. Choose an option to continue.",
+                    parse_mode="Markdown",
+                    reply_markup=start_keyboard()
+                )
 
         @self.__bot.message_handler(commands=['delay'])
         def set_delay(message):
