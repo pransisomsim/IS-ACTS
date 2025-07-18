@@ -195,16 +195,6 @@ class TelegramNews:
                 )
                 return
 
-            articles = self.__fetcher.fetch_latest_news(chat_id, keyword)
-
-            if not articles:
-                self.__bot.send_message(
-                    chat_id,
-                    f"❌ Sorry, no news found for *{keyword}*. Please try a different topic.",
-                    parse_mode="Markdown"
-                )
-                return
-
             self.__user_keywords.setdefault(chat_id, set()).add(keyword)
             self.__waiting_for.discard(chat_id)
 
