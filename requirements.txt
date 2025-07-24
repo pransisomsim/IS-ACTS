@@ -2,3 +2,4 @@ requests
 pyTelegramBotAPI
 python-dotenv
 feedparser
+sqlite3
