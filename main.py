@@ -1,7 +1,6 @@
 import re
 import os
 import time
-import threading
 import feedparser
 import urllib.parse
 import telebot
@@ -33,7 +32,7 @@ class NewsFetcher:
                 print(f"⚠️ No articles found for '{keyword}'")
                 return []
 
-            db = DBManager()
+            db = DBManager(chat_id)
             new_articles = []
             
             for entry in feed.entries:
@@ -66,10 +65,11 @@ class NewsFetcher:
                 except Exception as e:
                     print(f"⚠️ Thumbnail extraction error: {e}")
 
-                if not db.is_sent(chat_id, title):
+                if not db.is_sent(title):
                     new_articles.append((title, link, published, thumbnail))
-                    db.save_sent(chat_id, title)
+                    db.save_sent(title)
 
+            db.close_connection()
             print(f"📰 Found {len(new_articles)} new articles for '{keyword}'")
             return new_articles
             
@@ -86,21 +86,14 @@ class TelegramNews:
             
         self.__bot = telebot.TeleBot(api_token)
         self.__fetcher = NewsFetcher()
-        self.__db = DBManager()
-        self.__default_keyword = "News in Philipines"
         
         self.set_handlers()
-        
-        self.__background_thread = threading.Thread(target=self.__background_news_loop, daemon=True)
-        self.__background_thread.start()
-        
         print("✅ Telegram News Bot initialized successfully")
 
     def set_handlers(self):
         def start_keyboard():
             keyboard = InlineKeyboardMarkup()
             keyboard.row(
-                InlineKeyboardButton("✅ Auto News", callback_data="_auto"),
                 InlineKeyboardButton("🛎️ Notify me about", callback_data="_about"),
             )
             keyboard.row(
@@ -109,14 +102,13 @@ class TelegramNews:
             return keyboard
 
         def how_to_use():
-            """Return usage instructions"""
             return (
                 "🧠 *How to Use This Bot:*\n\n"
                 "1. Just _/start_ then choose what topic to notify.\n"
                 "2. If you send a new topic, it will *replace* the previous one.\n"
                 "3. _/delay <seconds>_ for notification delay.\n"
                 "4. _/stop_ to stop the notification.\n"
-                "5. The bot will automatically track that topic and send news from news.google.com when available.\n\n"
+                "5. The bot will fetch the latest news about your topic when you enter it.\n\n"
                 "_There are no special commands—just type your topic and let the bot do the rest!_"
             )
 
@@ -125,12 +117,12 @@ class TelegramNews:
             chat_id = message.chat.id
             print(f"👤 User {chat_id} started the bot")
 
-            self.__db.unblock_user(chat_id)
-            self.__db.delete_keywords(chat_id)
-            self.__db.remove_auto_user(chat_id)
-            self.__db.set_user_delay(chat_id, 5)
-            self.__db.delete_sent_by_chat(chat_id)
-            self.__db.remove_waiting(chat_id)
+            db = DBManager(chat_id)
+            db.unblock_user()
+            db.delete_keywords()
+            db.set_user_delay(5)
+            db.delete_sent()
+            db.close_connection()
             
             try:
                 self.__bot.send_message(
@@ -147,12 +139,12 @@ class TelegramNews:
             chat_id = message.chat.id
             print(f"🛑 User {chat_id} stopped notifications")
 
-            self.__db.block_user(chat_id)
-            self.__db.delete_keywords(chat_id)
-            self.__db.remove_auto_user(chat_id)
-            self.__db.set_user_delay(chat_id, 5)
-            self.__db.delete_sent_by_chat(chat_id)
-            self.__db.remove_waiting(chat_id)
+            db = DBManager(chat_id)
+            db.block_user()
+            db.delete_keywords()
+            db.set_user_delay(5)
+            db.delete_sent()
+            db.close_connection()
             
             try:
                 self.__bot.send_message(
@@ -171,7 +163,10 @@ class TelegramNews:
                 if len(parts) == 2 and parts[1].isdigit():
                     delay = int(parts[1])
                     delay = max(1, delay)
-                    self.__db.set_user_delay(chat_id, delay)
+                    
+                    db = DBManager(chat_id)
+                    db.set_user_delay(delay)
+                    db.close_connection()
                     
                     self.__bot.send_message(
                         chat_id, 
@@ -194,7 +189,11 @@ class TelegramNews:
             
             print(f"🔘 User {chat_id} pressed button: {data}")
 
-            if self.__db.is_blocked(chat_id):
+            db = DBManager(chat_id)
+            is_blocked = db.is_blocked()
+            db.close_connection()
+
+            if is_blocked:
                 try:
                     self.__bot.send_message(
                         chat_id, 
@@ -216,18 +215,9 @@ class TelegramNews:
                     )
                     
                 elif data == "_about":
-                    self.__db.add_waiting(chat_id)
                     self.__bot.send_message(
                         chat_id, 
                         "✏️ What topic do you want to be notified about?"
-                    )
-                    
-                elif data == "_auto":
-                    self.__db.add_auto_user(chat_id)
-                    self.__bot.send_message(
-                        chat_id, 
-                        f"✅ You will be automatically notified about: *{self.__default_keyword}*", 
-                        parse_mode="Markdown"
                     )
 
             except Exception as e:
@@ -235,22 +225,28 @@ class TelegramNews:
 
             self.__bot.answer_callback_query(call.id)
 
-        @self.__bot.message_handler(func=lambda message: not self.__db.is_blocked(message.chat.id) and not message.text.strip().startswith('/'))
+        @self.__bot.message_handler(func=lambda message: True)
         def handle_keyword(message):
+            if message.text.strip().startswith('/'):
+                return
+                
             keyword = message.text.strip()
             chat_id = message.chat.id
             
             print(f"📝 User {chat_id} sent keyword: '{keyword}'")
 
-            if not self.__db.is_waiting(chat_id):
+            db = DBManager(chat_id)
+            is_blocked = db.is_blocked()
+            db.close_connection()
+
+            if is_blocked:
                 try:
                     self.__bot.send_message(
                         chat_id,
-                        "ℹ️ Please press *'Notify me about'* button first, then type your topic.",
-                        parse_mode="Markdown"
+                        "❌ Notifications are currently stopped. Use /start to resume."
                     )
                 except Exception as e:
-                    print(f"❌ Error sending instruction message to {chat_id}: {e}")
+                    print(f"❌ Error sending blocked message to {chat_id}: {e}")
                 return
 
             if keyword.lower() in {'start', 'stop', 'delay', 'help'}:
@@ -275,9 +271,10 @@ class TelegramNews:
                     print(f"❌ Error sending validation message to {chat_id}: {e}")
                 return
 
-            self.__db.delete_keywords(chat_id)
-            self.__db.add_keyword(chat_id, keyword)
-            self.__db.remove_waiting(chat_id)
+            db = DBManager(chat_id)
+            db.delete_keywords()
+            db.add_keyword(keyword)
+            db.close_connection()
             
             try:
                 self.__bot.send_message(
@@ -292,8 +289,11 @@ class TelegramNews:
             self.__send_articles(chat_id, keyword)
 
     def __send_articles(self, chat_id, keyword):
-        if self.__db.is_blocked(chat_id):
+        db = DBManager(chat_id)
+        if db.is_blocked():
+            db.close_connection()
             return
+        db.close_connection()
 
         try:
             articles = self.__fetcher.fetch_latest_news(chat_id, keyword)
@@ -302,10 +302,17 @@ class TelegramNews:
                 print(f"📭 No new articles found for '{keyword}' (chat_id: {chat_id})")
                 return
 
+            db = DBManager(chat_id)
+            user_delay = db.get_user_delay()
+            db.close_connection()
+
             for title, link, published, thumbnail in articles:
-                if self.__db.is_blocked(chat_id):
+                db = DBManager(chat_id)
+                if db.is_blocked():
                     print(f"🛑 User {chat_id} blocked during article sending")
+                    db.close_connection()
                     return
+                db.close_connection()
 
                 try:
                     caption = (
@@ -337,57 +344,16 @@ class TelegramNews:
                             parse_mode="MarkdownV2",
                             disable_web_page_preview=False
                         )
-                    delay = self.__db.get_user_delay(chat_id)
-                    time.sleep(delay)
-
-
+                    
+                    time.sleep(user_delay)
                     print(f"📤 Article sent to {chat_id}: {title[:50]}...")
 
                 except Exception as e:
                     print(f"❌ Error sending article to {chat_id}: {e}")
 
-
             time.sleep(1)
         except Exception as e:
             print(f"❌ Error in __send_articles for {chat_id}: {e}")
-
-    def __background_news_loop(self):
-        print("🔄 Background news loop started")
-        
-        while True:
-            try:
-                auto_users = self.__db.get_auto_users()
-                for chat_id in auto_users:
-                    if self.__db.is_blocked(chat_id):
-                        continue
-
-                    if not self.__db.get_keywords(chat_id):
-                        print(f"🤖 Sending auto news to {chat_id}")
-                        self.__send_articles(chat_id, self.__default_keyword)
-                        
-                    delay = self.__db.get_user_delay(chat_id)
-                    time.sleep(delay)
-
-                all_chat_ids = set(self.__db.get_all_chat_ids())
-                for chat_id in all_chat_ids:
-                    if self.__db.is_blocked(chat_id):
-                        continue
-                        
-                    keywords = self.__db.get_keywords(chat_id)
-                    for keyword in keywords:
-                        print(f"🎯 Sending '{keyword}' news to {chat_id}")
-                        self.__send_articles(chat_id, keyword)
-                        
-                    if keywords:
-                        delay = self.__db.get_user_delay(chat_id)
-                        time.sleep(delay)
-
-                print("⏰ Background loop cycle completed, waiting 30 minutes...")
-                time.sleep(1800)
-                
-            except Exception as e:
-                print(f"❌ Error in background news loop: {e}")
-                time.sleep(60)
 
     def run(self):
         print("🚀 Starting Telegram News Bot...")
@@ -406,8 +372,4 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"❌ Fatal error: {e}")
     finally:
-        try:
-            db = DBManager()
-            db.close_connection()
-        except:
-            pass
+        print("🔄 Bot shutdown complete")
