@@ -273,6 +273,7 @@ class TelegramNews:
 
             db = DBManager(chat_id)
             db.delete_keywords()
+            db.delete_sent()
             db.add_keyword(keyword)
             db.close_connection()
             
@@ -293,6 +294,8 @@ class TelegramNews:
         if db.is_blocked():
             db.close_connection()
             return
+
+        user_delay = db.get_user_delay()
         db.close_connection()
 
         try:
@@ -300,13 +303,18 @@ class TelegramNews:
 
             if not articles:
                 print(f"📭 No new articles found for '{keyword}' (chat_id: {chat_id})")
+                try:
+                    self.__bot.send_message(
+                        chat_id,
+                        "📭 No new articles found for this topic. The bot will continue monitoring for updates."
+                    )
+                except Exception as e:
+                    print(f"❌ Error sending no articles message to {chat_id}: {e}")
                 return
 
-            db = DBManager(chat_id)
-            user_delay = db.get_user_delay()
-            db.close_connection()
+            print(f"📤 Sending {len(articles)} articles with {user_delay}s delay between each")
 
-            for title, link, published, thumbnail in articles:
+            for i, (title, link, published, thumbnail) in enumerate(articles):
                 db = DBManager(chat_id)
                 if db.is_blocked():
                     print(f"🛑 User {chat_id} blocked during article sending")
@@ -345,13 +353,15 @@ class TelegramNews:
                             disable_web_page_preview=False
                         )
                     
-                    time.sleep(user_delay)
-                    print(f"📤 Article sent to {chat_id}: {title[:50]}...")
+                    print(f"📤 Article {i+1}/{len(articles)} sent to {chat_id}: {title[:50]}...")
+                    
+                    if i < len(articles) - 1:
+                        print(f"⏳ Waiting {user_delay} seconds before next article...")
+                        time.sleep(user_delay)
 
                 except Exception as e:
                     print(f"❌ Error sending article to {chat_id}: {e}")
 
-            time.sleep(1)
         except Exception as e:
             print(f"❌ Error in __send_articles for {chat_id}: {e}")
 

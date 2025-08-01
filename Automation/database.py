@@ -5,7 +5,7 @@ class DBManager:
     def __init__(self, chat_id):
         self.chat_id = chat_id
         os.makedirs("databases", exist_ok=True)
-        self.db_path = f"databases/user_{chat_id}.db"
+        self.db_path = f"Automation/databases/user_{chat_id}.db"
 
         try:
             self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
