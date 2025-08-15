@@ -1,182 +1,354 @@
-import os
 from collections import deque
-from time import sleep
 
-class Location:
-    def __init__(self, name, coords, emoji):
-        self.name = name
-        self.coords = set(coords)
-        self.emoji = emoji
-
-def get_accessible_edges(coords, grid_map):
-    """Find coordinates adjacent to walkable paths (not inside blocks)"""
-    edges = set()
-    for (r, c) in coords:
-        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-            nr, nc = r + dr, c + dc
-            if (0 <= nr < len(grid_map) and 
-                0 <= nc < len(grid_map[0]) and
-                grid_map[nr][nc] == "· "):
-                edges.add((nr, nc))
-    return edges
-
-locations = [
-    Location("Gate(Entrance)", [(18, 6), (18, 7)], "🟩"),
-    Location("Canteen", [(x, y) for x in range(15, 19) for y in range(0, 6)], "⬜️"),
-    Location("Parking Lot", [(x, y) for x in range(6, 13) for y in range(0, 6)], "🟦"), 
-    Location("Bakanting Lote 1", [(x, y) for x in range(17, 19) for y in range(8, 15)], "🟪"),
-    Location("Bakanting Lote 2", [(x, y) for x in range(7, 16) for y in range(8, 15)], "🟪"),
-    Location("Registrar", [(x, y) for x in range(0, 3) for y in range(1, 4)], "🟦"),
-    Location("AC Building", [(x, y) for x in range(15, 19) for y in range(17, 21)], "🟥"),
-    Location("SC Building", [(x, y) for x in range(0, 4) for y in range(4, 8)], "🟥"),
-    Location("College Building", [(x, y) for x in range(0, 4) for y in range(8, 17)], "🟩"),
-    Location("Flag Pole", [(5, y) for y in range(10, 15)], "🟨"),
-    Location("GYM", [(x, y) for x in range(0, 6) for y in range(17, 21)], "🟦"),
-    Location("SHS Building2", [(x, y) for x in range(7, 15) for y in range(17, 21)], "🟪"),
-    Location("Gate(Exit)", [(18, 15), (18, 16)], "🟩"),
-]
-
-grid_map = [["· " for _ in range(21)] for _ in range(20)]
-
-for loc in locations:
-    for r, c in loc.coords:
-        if 0 <= r < len(grid_map) and 0 <= c < len(grid_map[0]):
-            grid_map[r][c] = loc.emoji
-
-location_edges = {}
-for loc in locations:
-    location_edges[loc.name] = get_accessible_edges(loc.coords, grid_map)
-
-def draw_map(grid_map, path=None, current=None, start=None, end=None):
-    os.system('cls' if os.name == 'nt' else 'clear')
-    print("\nBFS Pathfinding Visualization:\n")
-    print("Legend:")
-    print("🟢 Start             🔴 End")
-    print("🔵 Current           ⚪️ Path")
-    print("· Walkable           Blocks: 🟩⬜️🟦🟪🟥🟨")
-    print("\nCurrent Map:")
+class GridMap:
+    def __init__(self, rows=27, cols=27):
+        self.rows = rows
+        self.cols = cols
+        self.grid = [["⬛" for _ in range(cols)] for _ in range(rows)]
+        self.rooms = {}
     
-    for r in range(len(grid_map)):
-        for c in range(len(grid_map[r])):
-            coord = (r, c)
-            if start and coord == start:
-                print("🟢", end="")
-            elif end and coord == end:
-                print("🔴", end="")
-            elif current and coord == current:
-                print("🔵", end="")
-            elif path and coord in path:
-                print("⚪️", end="") 
+    def _in_bounds(self, x, y):
+        return 0 <= x < self.rows and 0 <= y < self.cols
+
+    def _set_cell(self, x, y, symbol):
+        if self._in_bounds(x, y):
+            self.grid[x][y] = symbol
+        else:
+            print(f"Out of bounds: ({x},{y})")
+
+    def add_block(self, x, y, symbol="■"):
+        self._set_cell(x, y, symbol)
+    
+    def remove_block(self, x, y):
+        self._set_cell(x, y, "⬛")
+    
+    def add_room(self, name, coords, symbol="■"):
+        name = name.lower()
+        valid_coords = {(x, y) for x, y in coords if self._in_bounds(x, y)}
+        for x, y in valid_coords:
+            self.grid[x][y] = symbol
+
+        if name in self.rooms:
+            self.rooms[name].update(valid_coords)
+        else:
+            self.rooms[name] = valid_coords
+
+    def remove_room(self, name):
+        if name not in self.rooms:
+            print(f"No such room: {name}")
+            return
+        for x, y in self.rooms[name]:
+            self.grid[x][y] = "⬛"
+        del self.rooms[name]
+    
+    def get_room_coords(self, name):
+        return self.rooms.get(name, set())
+    
+    def is_walkable(self, x, y):
+        if not self._in_bounds(x, y):
+            return False
+        return self.grid[x][y] == "⬛"
+    
+    def get_neighbors(self, x, y):
+        directions = [(0, 1), (0, -1), (1, 0), (-1, 0)]  # right, left, down, up
+        neighbors = []
+        
+        for dx, dy in directions:
+            nx, ny = x + dx, y + dy
+            if self.is_walkable(nx, ny):
+                neighbors.append((nx, ny))
+        
+        return neighbors
+    
+    def bfs_pathfind(self, start, goal):
+        start_pos = self._resolve_position(start)
+        goal_pos = self._resolve_position(goal)
+        
+        if not start_pos or not goal_pos:
+            return None
+        
+        if start_pos == goal_pos:
+            return [start_pos]
+        
+        queue = deque([(start_pos, [start_pos])])
+        visited = {start_pos}
+        
+        while queue:
+            (x, y), path = queue.popleft()
+            
+            for nx, ny in self.get_neighbors(x, y):
+                if (nx, ny) == goal_pos:
+                    return path + [(nx, ny)]
+                
+                if (nx, ny) not in visited:
+                    visited.add((nx, ny))
+                    queue.append(((nx, ny), path + [(nx, ny)]))
+        
+        return None  # No path found
+    
+    def _resolve_position(self, pos):
+        if isinstance(pos, str):
+            entrance = self.get_room_entrance(pos)
+            if not entrance:
+                print(f"No walkable entrance found for room '{pos}'")
+                return None
+            return entrance
+        elif isinstance(pos, tuple) and len(pos) == 2:
+            x, y = pos
+            if self._in_bounds(x, y):
+                if not self.is_walkable(x, y):
+                    print(f"Position {pos} is not walkable")
+                    return None
+                return pos
             else:
-                print(grid_map[r][c], end="")
+                print(f"Position {pos} is out of bounds")
+                return None
+        else:
+            print(f"Invalid position format: {pos}")
+            return None
+    
+    def find_nearest_walkable(self, x, y, max_distance=5):
+        if self.is_walkable(x, y):
+            return (x, y)
+        
+        queue = deque([(x, y, 0)])
+        visited = {(x, y)}
+        directions = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+        
+        while queue:
+            cx, cy, dist = queue.popleft()
+            
+            if dist > max_distance:
+                continue
+            
+            for dx, dy in directions:
+                nx, ny = cx + dx, cy + dy
+                if (nx, ny) not in visited and self._in_bounds(nx, ny):
+                    visited.add((nx, ny))
+                    if self.is_walkable(nx, ny):
+                        return (nx, ny)
+                    queue.append((nx, ny, dist + 1))
+        
+        return None
+    
+    def get_room_entrance(self, room_name):
+        room_coords = self.get_room_coords(room_name)
+        if not room_coords:
+            return None
+        
+        directions = [(0, 1), (0, -1), (1, 0), (-1, 0)]
+        for rx, ry in room_coords:
+            for dx, dy in directions:
+                nx, ny = rx + dx, ry + dy
+                if self.is_walkable(nx, ny):
+                    return (nx, ny)
+        
+        return None
+    
+    def show_path(self, path, path_symbol="🟩"):
+        if not path:
+            print("No path to display")
+            return
+        
+        display_grid = [row[:] for row in self.grid]
+        
+        print(f"Showing path with {len(path)} steps:")
+        print("Path coordinates:", [f"({x},{y})" for x, y in path])
+        
+        for i, (x, y) in enumerate(path):
+            if i == 0:
+                display_grid[x][y] = "🟢"
+            elif i == len(path) - 1:
+                display_grid[x][y] = "🔴"
+            else:
+                display_grid[x][y] = path_symbol
+        
+        # Display
+        print("\n   " + " ".join(f"{c:2}" for c in range(self.cols)))
+        for r in range(self.rows):
+            print(f"{r:2} " + " ".join(display_grid[r]))
+        print(f"\nPath length: {len(path)} steps")
+        print("🟢 = Start, 🔴 = End, 🟩 = Path")
+        print()
+    
+    def show(self):
+        print("\n   " + " ".join(f"{c:2}" for c in range(self.cols)))
+        for r in range(self.rows):
+            print(f"{r:2} " + " ".join(self.grid[r]))
         print()
 
-def bfs(grid_map, start, end, visualize=False):
-    if start == end:
-        return [start]
+    def fill_area(self, x_range, y_range, symbol="■"):
+        for x in x_range:
+            for y in y_range:
+                self._set_cell(x, y, symbol)
+
+
+grid = GridMap()
+
+grid.fill_area(range(1), range(8, 19), '🟦')
+grid.fill_area(range(10), range(7, 8), '🟦')
+grid.fill_area(range(10), range(19, 20), '🟦')
+grid.fill_area(range(9,10), range(9, 13), '🟦')
+grid.fill_area(range(9,10), range(14, 18), '🟦')
+
+grid.fill_area(range(3, 4), range(8, 12), '🟦')
+grid.fill_area(range(3, 4), range(15, 19), '🟦')
+
+grid.fill_area(range(6, 7), range(8, 12), '🟦')
+grid.fill_area(range(6, 7), range(15, 19), '🟦')
+
+grid.fill_area(range(3, 5), range(12, 13), '🟦')
+grid.fill_area(range(3, 5), range(14, 15), '🟦')
+
+grid.fill_area(range(6, 8), range(12, 13), '🟦')
+grid.fill_area(range(6, 8), range(14, 15), '🟦')
+
+grid.add_room("Clinic", [(7, 8)], symbol='🟧')
+for idx, col in enumerate(range(9, 12), start=101):
+    grid.add_room(f"CB{idx}", [(7, col)], symbol='🟨')
+
+grid.add_room("Admin", [(7, 18)], symbol='🟧')
+
+for idx, col in enumerate(range(15, 18), start=105):
+    grid.add_room(f"CB{idx}", [(7, col)], symbol='🟨')
+
+for idx, col in enumerate(range(8, 12), start=201):
+    grid.add_room(f"CB{idx}", [(4, col)], symbol='🟨')
+
+for idx, col in enumerate(range(15, 19), start=205):
+    grid.add_room(f"CB{idx}", [(4, col)], symbol='🟨')
+
+grid.add_room(f"Reception", [(1, 8)], symbol='🟧')
+grid.add_room(f"Library", [(1, 9)], symbol='🟨')
+grid.add_room(f"Library", [(1, 10)], symbol='🟨')
+grid.add_room(f"Room", [(1, 11)], symbol='🟨')
+grid.add_block(1, 12, '🟦')
+grid.add_block(1, 13, '🟦')
+grid.add_block(1, 14, '🟦')
+
+for i in range(15, 19):
+    grid.add_room(f"Auditorium", [(1, i)], symbol='🟨')
+
+#Flag Pole
+grid.fill_area(range(11, 13), range(10, 15), '🟪')
+
+# SC Building
+grid.fill_area(range(9), range(3, 7), '🟪')
+grid.add_block(9, 3, '🟪')
+grid.add_block(9, 6, '🟪')
+for i in range(4, 6):
+    grid.add_room(f"SC", [(9, i)], symbol='🟨')
+
+# Registrar
+grid.fill_area(range(0, 5), range(0, 3), '⬜')
+grid.add_block(5, 0, '⬜')
+grid.add_block(5, 1, '⬜')
+grid.add_room(f"Registrar", [(5, 2)], symbol='🟨')
+
+
+# Parking Lot
+grid.fill_area(range(13, 21), range(0, 5), '🟧')
+for i in range(0, 5):
+    grid.add_room("Parking", [(12, i)], symbol='🟧')
+    grid.add_room("Parking", [(20, i)], symbol='🟧')
     
-    queue = deque([(start, [start])])
-    visited = {start}
+# GYM
+grid.fill_area(range(0, 10), range(20, 27), '🟥')
+
+for i in range(20, 27):
+    grid.add_room("GYM", [(10, i)], symbol='🟥')
+
+# Construction Site
+grid.fill_area(range(14, 27), range(8, 17), '🟫')
+
+# Canteen
+grid.fill_area(range(23, 27), range(0, 6), '⬜')
+grid.add_room("Canteen", [(23, 4)], symbol='⬜')
+
+# Entrance Gate
+grid.add_room("Entrance", [(26, 6)], symbol='🟩')
+grid.add_room("Entrance", [(26, 7)], symbol='🟩')
+
+# Exit Gate
+grid.add_room("Exit", [(26, 17)], symbol='🟩')
+grid.add_room("Exit", [(26, 18)], symbol='🟩')
+grid.add_room("Exit", [(26, 19)], symbol='🟩')
+
+# SHS Building
+grid.fill_area(range(12, 13), range(19, 25), '🟪')
+grid.fill_area(range(13, 21), range(22, 23), '🟪')
+grid.fill_area(range(20, 21), range(21, 27), '🟪')
+grid.add_room("SHS101", [(13, 19)], symbol='🟨')
+grid.add_room("SHS102", [(15, 19)], symbol='🟨')
+grid.add_room("Guidance", [(17, 19)], symbol='🟨')
+
+grid.add_room("SHS203", [(13, 20)], symbol='🟨')
+grid.add_room("SHS202", [(15, 20)], symbol='🟨')
+grid.add_room("SHS201", [(17, 20)], symbol='🟨')
+
+for x in range(14, 22 , 2):
+    grid.add_block(x, 20, '🟪')
     
-    while queue:
-        (r, c), path = queue.popleft()
-        
-        if visualize:
-            draw_map(grid_map, path, (r, c), start, end)
-            print(f"\nCurrent: ({r},{c}) | Queue: {len(queue)} | Visited: {len(visited)}")
-            sleep(0.2)
+for x in range(14, 22 , 2):
+    grid.add_block(x, 19, '🟪')
 
-        for dr, dc in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-            nr, nc = r + dr, c + dc
 
-            if (0 <= nr < len(grid_map) and 
-                0 <= nc < len(grid_map[0]) and
-                (nr, nc) not in visited):
+grid.add_room("SHS208", [(14, 24)], symbol='🟨')
+grid.add_room("SHS209", [(16, 24)], symbol='🟨')
+grid.add_room("SHS210", [(18, 24)], symbol='🟨')
 
-                if (nr, nc) == end:
-                    final_path = path + [(nr, nc)]
-                    if visualize:
-                        draw_map(grid_map, final_path, None, start, end)
-                    return final_path
+grid.add_room("SHS105", [(14, 25)], symbol='🟨')
+grid.add_room("SHS106", [(16, 25)], symbol='🟨')
+grid.add_room("SHS107", [(18, 25)], symbol='🟨')
 
-                if grid_map[nr][nc] == "· ":
-                    visited.add((nr, nc))
-                    queue.append(((nr, nc), path + [(nr, nc)]))
+for x in range(15, 21 , 2):
+    grid.add_block(x, 25, '🟪')
+
+for x in range(15, 21 , 2):
+    grid.add_block(x, 24, '🟪')
     
-    return None
+#AC Building
+grid.add_room("AC", [(23, 20)], symbol='🟨')
+grid.fill_area(range(21, 27), range(21, 27), '⬜')
+grid.fill_area(range(21, 23), range(20, 21), '⬜')
+grid.fill_area(range(24, 27), range(20, 21), '⬜')
 
-def cli():
-    print("Available Locations:")
-    for i, loc in enumerate(locations):
-        edges = location_edges[loc.name]
-        if edges:
-            print(f"{i+1}. {loc.emoji} {loc.name} (Access points: {len(edges)})")
+print("Original Grid:")
+grid.show()
+
+def main_cli():
+    print("Campus Pathfinder CLI")
+    print("Commands:")
+    print("  show                - Display the current grid")
+    print("  path start end      - Find path between rooms")
+    print("  exit                - Quit the program")
+    print()
+
+    while True:
+        cmd = input("> ").strip()
+        if not cmd:
+            continue
+
+        parts = cmd.split()
+        action = parts[0].lower()
+
+        if action == "exit":
+            print("Goodbye!")
+            break
+
+        elif action == "show":
+            grid.show()
+
+        elif action == "path" and len(parts) == 3 or len(parts) == 4:
+            start, end = parts[1], parts[2]
+            path = grid.bfs_pathfind(start.lower(), end.lower())
+            if path:
+                grid.show_path(path)
+            else:
+                print(f"No path found from {start} to {end}")
+
         else:
-            print(f"{i+1}. {loc.emoji} {loc.name} (No access points!)")
-    
-    try:
-        start_idx = int(input("\nStart location #: ")) - 1
-        end_idx = int(input("End location #: ")) - 1
-        
-        if not (0 <= start_idx < len(locations)) or not (0 <= end_idx < len(locations)):
-            print("Invalid location selection!")
-            return
-        
-        start_loc = locations[start_idx]
-        end_loc = locations[end_idx]
-        
-        start_edges = sorted(location_edges[start_loc.name])
-        if not start_edges:
-            print(f"\n❌ {start_loc.name} has no accessible edge points!")
-            return
-            
-        print(f"\nStart points for {start_loc.name}:")
-        for i, p in enumerate(start_edges):
-            print(f"{i+1}. {p}")
-        
-        start_choice = int(input("Select start point: ")) - 1
-        if not (0 <= start_choice < len(start_edges)):
-            print("Invalid start point selection!")
-            return
-        start = start_edges[start_choice]
-        
-        end_edges = sorted(location_edges[end_loc.name])
-        if not end_edges:
-            print(f"\n❌ {end_loc.name} has no accessible edge points!")
-            return
-            
-        print(f"\nEnd points for {end_loc.name}:")
-        for i, p in enumerate(end_edges):
-            print(f"{i+1}. {p}")
-        
-        end_choice = int(input("Select end point: ")) - 1
-        if not (0 <= end_choice < len(end_edges)):
-            print("Invalid end point selection!")
-            return
-        end = end_edges[end_choice]
-        
-        print(f"\nFinding path from {start} to {end}...")
-        visualize = input("Visualize? (y/n): ").lower().startswith('y')
-        
-        path = bfs(grid_map, start, end, visualize=visualize)
-        
-        if path:
-            if not visualize:
-                draw_map(grid_map, path, None, start, end)
-            print(f"\n✅ Found path with {len(path)} steps!")
-            print(f"Distance: {len(path) - 1} moves")
-            if len(path) <= 20:
-                print(f"Path: {path}")
-        else:
-            print("\n❌ No valid path exists!")
-            
-    except (ValueError, IndexError):
-        print("Invalid input! Please enter valid numbers.")
-    except KeyboardInterrupt:
-        print("\nPathfinding interrupted!")
+            print("Unknown command or wrong arguments.")
 
 if __name__ == "__main__":
-    try:
-        cli()
-    except KeyboardInterrupt:
-        print("\nProgram terminated by user.")
+    main_cli()
