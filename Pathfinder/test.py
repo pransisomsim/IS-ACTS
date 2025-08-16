@@ -95,6 +95,33 @@ grid.add_block(4, 6, '🟪')
 for i in range(4, 6):
     grid.add_room(f"SC", [(4, i)], symbol='🟪')
 
+# Registrar
+grid.fill_area(range(0, 3), range(0, 3), '⬜')
+grid.add_block(2, 0, '⬜')
+grid.add_block(2, 2, '⬜')
+for i in range(0, 3):
+    grid.add_room(f"Registrar", [(2, i)], symbol='⬜')
+
+
+# Parking Lot
+grid.fill_area(range(10, 21), range(0, 6), '🟧')
+grid.add_block(20, 5, '🟧')
+for i in range(0, 6):
+    grid.add_room("Parking Lot", [(20, i)], symbol='🟧')
+    
+# GYM
+grid.fill_area(range(0, 10), range(18, 23), '🟥')
+grid.add_block(0, 18, '🟥')
+grid.add_block(9, 22, '🟥')
+for i in range(18, 23):
+    grid.add_room("GYM", [(3, i)], symbol='🟥')
+
+# Canteen
+grid.fill_area(range(23, 25), range(0, 6), '⬜')
+grid.add_block(24, 5, '⬜')
+for i in range(0, 6):
+    grid.add_room("Canteen", [(24, i)], symbol='⬜')
+
 
 
 grid.show()
