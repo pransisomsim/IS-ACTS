@@ -131,33 +131,33 @@ class DrinkExpertApp:
         alcohol_combo.pack(side="right", padx=10, pady=5)
         
         # Section 2: Recommendation & Suggestions
-        section2_frame = ctk.CTkFrame(scroll_frame)
-        section2_frame.pack(fill="x", pady=10)
+        # section2_frame = ctk.CTkFrame(scroll_frame)
+        # section2_frame.pack(fill="x", pady=10)
         
-        section2_label = ctk.CTkLabel(section2_frame, text="💡 Recommendation Preferences", 
-                                    font=ctk.CTkFont(weight="bold"))
-        section2_label.pack(pady=5)
+        # section2_label = ctk.CTkLabel(section2_frame, text="💡 Recommendation Preferences", 
+        #                             font=ctk.CTkFont(weight="bold"))
+        # section2_label.pack(pady=5)
         
-        # Popular cocktail
-        popular_frame = ctk.CTkFrame(section2_frame)
-        popular_frame.pack(fill="x", padx=10, pady=5)
+        # # Popular cocktail
+        # popular_frame = ctk.CTkFrame(section2_frame)
+        # popular_frame.pack(fill="x", padx=10, pady=5)
         
-        self.popular_var = ctk.BooleanVar()
-        popular_check = ctk.CTkCheckBox(popular_frame, text="Recommend popular cocktails", variable=self.popular_var)
-        popular_check.pack(side="left", padx=10, pady=5)
+        # self.popular_var = ctk.BooleanVar()
+        # popular_check = ctk.CTkCheckBox(popular_frame, text="Recommend popular cocktails", variable=self.popular_var)
+        # popular_check.pack(side="left", padx=10, pady=5)
         
-        # Drink style preference
-        style_frame = ctk.CTkFrame(section2_frame)
-        style_frame.pack(fill="x", padx=10, pady=5)
+        # # Drink style preference
+        # style_frame = ctk.CTkFrame(section2_frame)
+        # style_frame.pack(fill="x", padx=10, pady=5)
         
-        style_label = ctk.CTkLabel(style_frame, text="Drink style preference:")
-        style_label.pack(side="left", padx=10, pady=5)
+        # style_label = ctk.CTkLabel(style_frame, text="Drink style preference:")
+        # style_label.pack(side="left", padx=10, pady=5)
         
-        self.style_var = ctk.StringVar(value="classic")
-        style_combo = ctk.CTkComboBox(style_frame,
-                                    values=["classic", "new", "either"],
-                                    variable=self.style_var)
-        style_combo.pack(side="right", padx=10, pady=5)
+        # self.style_var = ctk.StringVar(value="classic")
+        # style_combo = ctk.CTkComboBox(style_frame,
+        #                             values=["classic", "new", "either"],
+        #                             variable=self.style_var)
+        # style_combo.pack(side="right", padx=10, pady=5)
         
         # Section 3: Checking for Restrictions
         section3_frame = ctk.CTkFrame(scroll_frame)
@@ -357,8 +357,8 @@ class DrinkExpertApp:
         spirit = self.spirit_var.get()
         alcohol_level = self.alcohol_var.get()
         driving = self.driving_var.get()
-        popular = self.popular_var.get()
-        style = self.style_var.get()
+        # popular = self.popular_var.get()
+        # style = self.style_var.get()
         allergies = self.allergies_var.get()
         avoiding = self.avoiding_var.get()
         serving = self.serving_var.get()

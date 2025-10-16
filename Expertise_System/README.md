@@ -4,62 +4,57 @@ This project demonstrates how to build a simple **Bartender Expertise System** u
 
 The system asks customers bartender-style interview questions, **asserts facts** based on their answers, and uses **rules** to recommend drinks, check safety, and make the interaction feel personalized.
 
-
-- Bautista, John Francis
-- Jamila, Jessa Mae
-
----
+- **Bautista, John Francis**  
+- **Jamila, Jessa Mae**
 
 ## Requirements
 - CLIPSPY
 - CustomTkinter
 ---
 
-## Interview Question
+# Bartender Expertise — Interview Questions
 
-The system is based on a structured bartender interview guide with six sections:
+> **Goal**: Assess how the bartender identifies and tailors drinks to customer preferences.
 
-### 1. Getting to Know Preferences
-- What kind of drinks do you usually like?  
-- Do you prefer something **sweet, sour, bitter, or strong**?  
-- Are you in the mood for a **cocktail, beer, or something non-alcoholic**?  
-- Do you have a **favorite spirit**? (vodka, rum, whiskey, gin)
+- How do you usually begin a conversation to figure out what kind of drink a guest might enjoy?  
+- What questions help you learn about their flavor preferences (e.g., sweet, sour, bitter, strong)?  
+- How would you assist a guest who’s unsure whether they want a cocktail, beer, or a non-alcoholic drink?  
 
----
 
-### 2. Recommendation & Suggestions
-- Would you like me to recommend a **popular cocktail**?  
-- Are you interested in trying something **classic** or something **new**?  
-- Do you want something **light or strong** tonight?
+> **Goal**: Check the bartender’s knowledge, creativity, and ability to make suggestions.
 
----
+- How would you guide a first-time cocktail drinker in choosing a drink?  
+- Can you give an example of how you’d offer both a classic and a creative option?  
+- How do you adapt your recommendations depending on the time of day or the atmosphere (e.g., brunch vs. late night)?  
 
-### 3. Checking for Restrictions
-- Any **allergies or dietary restrictions** I should know about?  
-- Are you avoiding anything like **gluten or sugar**?
 
----
+> **Goal**: Ensure safety and respect for dietary or allergy restrictions.
 
-### 4. Order Clarifications
-- Would you like that **on the rocks or straight up**?  
-- Would you prefer a **tall drink or something shorter and stronger**?  
-- What kind of **mixer** do you prefer? (soda, tonic, juice)
+- What questions do you typically ask to check for allergies or dietary needs?  
+- How do you explain ingredients clearly if a customer isn’t sure what’s in the drink?  
+- Can you describe how you’d modify a recipe to accommodate a dietary restriction?  
 
----
 
-### 5. Safety & Responsibility
-- Are you **driving tonight**?  
-- Would you like some **water or a snack** with your drink?  
-- Have you been drinking here for a while? Can I get you **something to eat**?
+> **Goal**: Verify attention to detail and customer satisfaction.
 
----
+- How do you clarify whether a guest wants their drink neat, on the rocks, or otherwise?  
+- What follow-up questions help you get vague orders (e.g., “Just give me a whiskey”) right?  
+- How do you confirm or repeat orders to avoid mistakes during busy shifts?  
 
-### 6. Casual & Friendly Engagement
-- Is this your **first time here**?  
-- Are you **celebrating anything special tonight**?  
-- How's your **night going so far**?
 
----
+> **Goal**: Evaluate responsible serving behavior.
+
+- How do you assess whether a guest may be driving or has had too much to drink?  
+- In what situations would you offer water or food as part of responsible service?  
+- How would you politely refuse service if you believe someone is intoxicated?  
+
+
+> **Goal**: See how they build rapport and create a welcoming atmosphere.
+
+- How do you make a first-time guest feel comfortable at the bar?  
+- What kinds of casual questions do you ask to start conversations with customers?  
+- How do you respond when a guest mentions they’re celebrating something special?  
+
 
 ## Steps to Build the Expert System
 
