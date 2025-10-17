@@ -46,6 +46,22 @@
 
 ;; ===== DIETARY RESTRICTION RULES =====
 
+(defrule filter-sugar-drinks
+  (restriction (avoiding "sugar"))
+  (drink (name ?name) (taste "sweet"))
+  ?rec <- (recommendation (name ?name))
+  =>
+  (retract ?rec)
+  (assert (recommendation (type "filtered") (name ?name) (message "Filtered out - contains sugar"))))
+
+(defrule filter-sweet-foods-when-avoiding-sugar
+  (restriction (avoiding "sugar"))
+  (food (name ?name) (taste "sweet"))
+  ?rec <- (recommendation (name ?name))
+  =>
+  (retract ?rec)
+  (assert (recommendation (type "filtered") (name ?name) (message "Filtered out - contains sugar"))))
+
 (defrule filter-gluten-allergies
   (restriction (allergies "gluten"))
   (drink (name ?name) (mixer ?mixer))
@@ -77,6 +93,15 @@
   (test (neq ?taste "sweet"))
   =>
   (assert (recommendation (type "sugar-free") (name ?name) (message "Low-sugar option"))))
+
+(defrule sugar-conflict-advice
+  (restriction (avoiding "sugar"))
+  (preference (taste "sweet"))
+  (safety (eaten "yes"))
+  (not (recommendation (name "Sugar-Free Food Options")))
+  =>
+  (assert (recommendation (type "advice") (name "Sugar-Free Food Options") 
+          (message "Since you're avoiding sugar but like sweet tastes, try savory options like mixed nuts, olives, or popcorn"))))
 
 ;; ===== OCCASION & MOOD RULES =====
 
@@ -131,7 +156,7 @@
 ;; ===== FOOD PAIRING RULES =====
 
 (defrule recommend-food-with-drinks
-  (safety (eaten "no"))
+  (safety (eaten "yes"))
   (food (name ?food) (pairing ?pairing))
   (drink (name ?drink) (type ?pairing))
   =>

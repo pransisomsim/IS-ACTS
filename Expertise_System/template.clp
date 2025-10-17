@@ -35,7 +35,8 @@
   (slot name)
   (slot type)
   (slot pairing)
-  (slot allergens))
+  (slot allergens)
+  (slot taste))
 
 (deftemplate recommendation
   (slot type)
